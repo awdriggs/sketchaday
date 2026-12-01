@@ -1,16 +1,24 @@
 //bridson's algorithm for Poisson disc sampling...
-function poisson(w, h, r, t = "points", _k = 30){
+function poisson(w, h, r, t = "points", _k = 30, density = () => 1){
   let grid = [];
   let width = w;
   let height = h;
-  let radius = r;
+  
+  //radius can be one value, or a spread for variable distance 
+  let rMin = Array.isArray(r) ? r[0] : r;
+  let rMax = Array.isArray(r) ? r[1] : r;
+
   let k = _k;
   let type = t;
-  let points = poissonDiskSampling(radius, k);
+  let points = poissonDiskSampling(k);
+
+  function radiusAt(x, y){
+    return lerp(rMin, rMax, density(x,y));
+  }
 
   // radius: minimum distance between any two points
   // k: how many candidate points to try before giving up on an active point
-  function poissonDiskSampling(radius, k){
+  function poissonDiskSampling(k){
     let N = 2; // number of dimensions (2D)
     let points = []; // final list of all accepted points
     let active = []; // "frontier" — points that can still spawn new neighbors
@@ -19,7 +27,7 @@ function poisson(w, h, r, t = "points", _k = 30){
     // Each cell is sized so its diagonal equals 'radius', which guarantees
     // each cell holds at most one point and any two points within 'radius'
     // of each other must be in adjacent cells.
-    let cellSize = radius / sqrt(N); // radius / sqrt(2)
+    let cellSize = rMin / sqrt(N); // radius / sqrt(2)
     let numCols = ceil(width / cellSize) + 1;
     let numRows = ceil(height / cellSize) + 1;
 
@@ -52,13 +60,14 @@ function poisson(w, h, r, t = "points", _k = 30){
         // Too close (< radius) would violate the min distance. Too far (> 2*radius)
         // and it's unlikely to connect the point cloud smoothly.
         let theta = random(TWO_PI);
+        let radius = radiusAt(p.x, p.y);
         let newRadius = random(radius, 2 * radius);
         let newPointX = p.x + newRadius * cos(theta);
         let newPointY = p.y + newRadius * sin(theta);
         let newPoint = createVector(newPointX, newPointY);
 
         // Accept the candidate if it's on screen and far enough from all existing points
-        if(isPointValid(grid, cellSize, numCols, numRows, newPoint, radius)){
+        if(isPointValid(grid, cellSize, numCols, numRows, newPoint)){
           points.push(newPoint);
           insertPoint(grid, newPoint, cellSize);
           active.push(newPoint); // new point becomes active too — it can spawn its own neighbors
@@ -83,7 +92,7 @@ function poisson(w, h, r, t = "points", _k = 30){
     grid[yIndex][xIndex] = point; // grid is [row][col] = [y][x]
   }
 
-  function isPointValid(grid, cellSize, gridWidth, gridHeight, p, radius){
+  function isPointValid(grid, cellSize, gridWidth, gridHeight, p){
     // Reject if out of bounds
     if(p.x < 0 || p.x >= width || p.y < 0 || p.y >= height){
       return false;
@@ -92,13 +101,16 @@ function poisson(w, h, r, t = "points", _k = 30){
     let xIndex = floor(p.x / cellSize);
     let yIndex = floor(p.y / cellSize);
 
-    // Check the 5x5 neighborhood of cells around p.
+    let radius = radiusAt(p.x, p.y);
+    let reach = ceil(radius/cellSize);
+
+    // Check the nxn neighborhood of cells around p.
     // With cellSize = radius/sqrt(2), a point within distance radius can be
-    // up to 2 cells away (ceil(radius/cellSize) = ceil(sqrt(2)) = 2).
-    let i0 = max(yIndex - 2, 0);
-    let i1 = min(yIndex + 2, gridHeight - 1);
-    let j0 = max(xIndex - 2, 0);
-    let j1 = min(xIndex + 2, gridWidth - 1);
+    // up to n cells away, eg for 2 (ceil(radius/cellSize) = ceil(sqrt(2)) = 2).
+    let i0 = max(yIndex - reach, 0);
+    let i1 = min(yIndex + reach, gridHeight - 1);
+    let j0 = max(xIndex - reach, 0);
+    let j1 = min(xIndex + reach, gridWidth - 1);
 
     for(let i = i0; i <= i1; i++){
       for(let j = j0; j <= j1; j++){
