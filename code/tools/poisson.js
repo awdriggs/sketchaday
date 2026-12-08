@@ -1,5 +1,6 @@
 //bridson's algorithm for Poisson disc sampling...
-function poisson(w, h, r, t = "points", _k = 30, density = () => 1){
+// inBounds(x, y, radius) limits sampling to a shape inside the canvas, eg a circle
+function poisson(w, h, r, t = "points", _k = 30, density = () => 1, inBounds = () => true){
   let grid = [];
   let width = w;
   let height = h;
@@ -41,8 +42,13 @@ function poisson(w, h, r, t = "points", _k = 30, density = () => 1){
       grid.push(row);
     }
 
-    // Step 1: seed the algorithm with a random starting point
-    let p0 = createVector(random(width), random(height));
+    // Step 1: seed the algorithm with a random starting point inside the shape
+    // capped so an empty or tiny shape can't hang the tab
+    let p0;
+    for(let tries = 0; tries < 1000; tries++){
+      p0 = createVector(random(width), random(height));
+      if(inBounds(p0.x, p0.y, radiusAt(p0.x, p0.y))) break;
+    }
     insertPoint(grid, p0, cellSize);
     points.push(p0);
     active.push(p0);
@@ -98,10 +104,14 @@ function poisson(w, h, r, t = "points", _k = 30, density = () => 1){
       return false;
     }
 
+    let radius = radiusAt(p.x, p.y);
+    if(!inBounds(p.x, p.y, radius)){
+      return false;
+    }
+
     let xIndex = floor(p.x / cellSize);
     let yIndex = floor(p.y / cellSize);
 
-    let radius = radiusAt(p.x, p.y);
     let reach = ceil(radius/cellSize);
 
     // Check the nxn neighborhood of cells around p.
